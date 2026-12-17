@@ -32,16 +32,28 @@ Injury, Hospital Indemnity, Employee/Voluntary Benefits.
 - Regulatory changes (ERISA, PFML mandates, DOL rules, state DOI actions)
 - Earnings signals: loss ratios, premium growth, margin commentary
 - Technology deployments in claims, enrollment, billing, and commissions
-- **B2B / API employer–carrier connectivity** (standing interest, added
-  2026-12-17): how employers, benefits platforms, and carriers exchange
-  eligibility, enrollment, and evidence of insurability (EOI) data. Cover
-  EOI APIs and on-platform EOI launches (carrier × platform, e.g. Employee
-  Navigator, Selerix, bswift), eligibility/enrollment file vs API models,
-  standards and formats (LIMRA LDEx — BEM/EOIS/BCM — EDI 834, proprietary
-  layouts, companion guides), plan-configuration/case-setup APIs, connection
-  networks, and hard results (EOI completion rates, decision turnaround,
-  implementation timelines). Named carrier + named platform + a number is
-  the bar; generic "digital transformation" releases are not.
+- **B2B / API employer–carrier connectivity & the technology players**
+  (standing interest, added 2026-12-17): how employers, benefits platforms,
+  and carriers connect and exchange eligibility, enrollment, evidence of
+  insurability (EOI), and employee-population data — and who is making it
+  easier. Track three angles:
+  1. **Technology players** — benefits administration platforms (Employee
+     Navigator, Selerix, bswift, Businessolver, Benefitfocus, PlanSource,
+     ADP, Workday, Alight, Empyrean), connection networks and API
+     intermediaries (Noyo and peers), HRIS/payroll connectors, and new
+     entrants: who is building what, partnerships, funding, M&A, pricing.
+  2. **What carriers are doing** — named API/integration programs (e.g.
+     Lincoln LincSmart, Securian Platform Connect), EOI APIs and
+     on-platform EOI launches, eligibility/enrollment file vs API models,
+     plan-configuration/case-setup APIs, partner tiers, and how each carrier
+     is reducing employer/broker implementation effort (setup time, file
+     testing, single sign-on, decision callbacks).
+  3. **Standards, formats, and trends** — LIMRA LDEx (BEM/EOIS/BCM), EDI 834
+     and companion-guide sprawl, proprietary layouts vs APIs, real-time vs
+     batch, employee-population/census data quality, and hard results (EOI
+     completion rates, decision turnaround, error/reconciliation rates).
+  Named carrier or player + named counterpart + a number is the bar;
+  generic "digital transformation" releases are not.
 - Broker/consultant moves (Mercer, WTW, Aon) and TPA news
 - Product launches with real differentiation (not me-too riders)
 
