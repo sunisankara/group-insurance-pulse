@@ -66,7 +66,10 @@ function loadFeeds(showDir: string): { feeds: { name: string; url: string }[]; f
   if (!fs.existsSync(p)) return { feeds: [], feedKeywords: [] };
   const raw = parse(fs.readFileSync(p, 'utf8')) || {};
   const feeds = (raw.feeds || []).filter((f: any) => f?.name && f?.url);
-  return { feeds, feedKeywords: raw.keywords || [] };
+  // YAML parses unquoted numeric keywords (e.g. 834) as numbers — coerce to
+  // strings so a keyword can never crash keyword matching (2026-12-17).
+  const feedKeywords = (raw.keywords || []).map((k: unknown) => String(k));
+  return { feeds, feedKeywords };
 }
 
 /**

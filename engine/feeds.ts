@@ -75,7 +75,7 @@ export function parseFeed(xml: string, sourceName: string): FeedItem[] {
 export function matchesKeywords(item: FeedItem, keywords: string[]): boolean {
   if (!keywords.length) return true;
   const hay = `${item.title} ${item.summary || ''}`.toLowerCase();
-  return keywords.some((k) => hay.includes(k.toLowerCase()));
+  return keywords.some((k) => hay.includes(String(k).toLowerCase()));
 }
 
 async function fetchFeed(src: FeedSource): Promise<FeedItem[]> {
