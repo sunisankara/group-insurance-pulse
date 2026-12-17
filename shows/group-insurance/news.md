@@ -54,6 +54,14 @@ Injury, Hospital Indemnity, Employee/Voluntary Benefits.
      completion rates, decision turnaround, error/reconciliation rates).
   Named carrier or player + named counterpart + a number is the bar;
   generic "digital transformation" releases are not.
+  **Cadence (set 2026-12-17): weekly, not daily.** Connectivity gets one
+  update segment per week, in the Friday episode alongside the
+  week-in-review: what moved that week across players, carriers, and
+  standards, or — on a quiet week — a short trend check (where EOI,
+  eligibility, and plan-design APIs stand, who's ahead). On other days,
+  connectivity items air only if genuinely major (M&A, a new standard
+  release, a top-10 carrier launching a new API program); otherwise hold
+  them for Friday. Never let a week pass with no connectivity update.
 - Broker/consultant moves (Mercer, WTW, Aon) and TPA news
 - Product launches with real differentiation (not me-too riders)
 
