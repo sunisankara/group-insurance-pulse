@@ -62,6 +62,15 @@ Injury, Hospital Indemnity, Employee/Voluntary Benefits.
   connectivity items air only if genuinely major (M&A, a new standard
   release, a top-10 carrier launching a new API program); otherwise hold
   them for Friday. Never let a week pass with no connectivity update.
+  **Catch-up phase (Dec 18, 2026 – Jan 15, 2027):** the audience is coming
+  up to speed, so the first few Friday segments should deliberately include
+  older landmark stories from the space (2025–2026), not only that week's
+  news — e.g. the Employee Navigator EOI API wave (Principal, Reliance
+  Matrix), Pacific Life × Selerix EOI, Lincoln LincSmart, Securian Platform
+  Connect, Noyo joining ThreeFlow, LDEx BEM 2.0/EOIS/BCM releases. Frame
+  them as catch-up ("one you may have missed earlier this year"), one or
+  two per segment alongside anything fresh. After Jan 15, 2027, revert to
+  latest news only.
 - Broker/consultant moves (Mercer, WTW, Aon) and TPA news
 - Product launches with real differentiation (not me-too riders)
 
