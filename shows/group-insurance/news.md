@@ -45,3 +45,38 @@ Injury, Hospital Indemnity, Employee/Voluntary Benefits.
 
 Deprioritize: incremental press-release fluff, vendor announcements without
 hard numbers, non-US stories unless they directly affect US carriers.
+
+## Sources to actively check
+
+Search these outlets by name during recall — do not rely on them surfacing
+in general coverage. Trade and wire sources often carry carrier news
+(breaches, outages, leadership moves, rating outlooks, reinsurance deals)
+a day before the majors, or exclusively:
+
+- InvestmentNews — retirement/recordkeeping, ERISA litigation, advisor channel
+- Business Wire (and GlobeNewswire / PR Newswire) — carrier press releases:
+  product launches, partnerships, leadership, research studies
+- Insurance Business America — carrier M&A, executive moves, distribution
+- Reinsurance News (reinsurancene.ws) — rating agency outlooks (Moody's,
+  AM Best, S&P), sector reports
+- Artemis.bm — life/annuity reinsurance, sidecars, pension risk transfer
+- Channel NewsAsia — syndicates Reuters wire stories on US insurers
+  (breaches, earnings) that sometimes break there first
+- Employee Benefit News — benefits strategy, employer cost trends, broker
+  and consultant research (WTW/Mercer/Aon surveys land here)
+- Insurance Innovation Reporter — carrier/broker technology deployments,
+  insurtech partnerships, large broker M&A
+- PLANADVISER — retirement plan industry, EBRI research, recordkeeper news
+- Carrier Management — carrier operations, underwriting, executive moves
+- The Next Web — AI deployments at insurers (claims, service, underwriting)
+  when a named US carrier is the buyer
+- Money Marketing — UK adviser press; use only when the story is about a
+  US carrier or a product/underwriting change US carriers will copy
+- Carrier newsrooms — the press-release pages of the primary targets
+  themselves (e.g. New York Life Press Releases, The Standard's newsroom):
+  research studies, product launches, and partnerships often appear there
+  before any outlet picks them up
+
+A story found only in one of these is still a valid candidate if it meets
+the hard-numbers and date rules; prefer corroboration from a second source
+for breach/outage claims before ranking it first.

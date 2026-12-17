@@ -56,7 +56,17 @@ export function loadShowConfig(showId: string, repoRoot: string = process.cwd())
     lensesDoc: readDoc('lenses.md'),
     newsDoc: readDoc('news.md'),
     evergreenDoc: readOptionalDoc('evergreen.md'),
+    ...loadFeeds(showDir),
   };
+}
+
+/** Optional shows/<id>/feeds.yaml: { feeds: [{name, url}], keywords: [...] }. */
+function loadFeeds(showDir: string): { feeds: { name: string; url: string }[]; feedKeywords: string[] } {
+  const p = path.join(showDir, 'feeds.yaml');
+  if (!fs.existsSync(p)) return { feeds: [], feedKeywords: [] };
+  const raw = parse(fs.readFileSync(p, 'utf8')) || {};
+  const feeds = (raw.feeds || []).filter((f: any) => f?.name && f?.url);
+  return { feeds, feedKeywords: raw.keywords || [] };
 }
 
 /**

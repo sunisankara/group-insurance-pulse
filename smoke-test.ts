@@ -294,5 +294,16 @@ const starOut = await synthesizeSegmentChirp(gi, 'Aria: A *big* update and a **b
 const starBody = JSON.parse(captured!.init.body);
 ok('chirp strips single asterisks before synthesis', starOut.length === 1 && !starBody.input.ssml.includes('*') && starBody.input.ssml.includes('big'));
 
+// Trade-press feed scouring: RSS + Atom parsing, keyword filter, config load
+const { parseFeed, matchesKeywords, feedSeedBlock } = await import('./engine/feeds.js');
+const rssItems = parseFeed(`<rss><channel><item><title><![CDATA[MetLife reveals data breach]]></title><link>https://example.com/a</link><pubDate>Tue, 15 Dec 2026 06:58:00 GMT</pubDate><description>Group benefits portals exposed</description></item><item><title>Local weather</title><link>https://example.com/b</link></item></channel></rss>`, 'TestWire');
+ok('rss parse', rssItems.length === 2 && rssItems[0].title === 'MetLife reveals data breach' && rssItems[0].published?.getUTCFullYear() === 2026);
+const atomItems = parseFeed(`<feed><entry><title>Aon completes acquisition</title><link href="https://example.com/c"/><published>2026-11-16T17:05:00Z</published><summary>Broker deal</summary></entry></feed>`, 'TestAtom');
+ok('atom parse', atomItems.length === 1 && atomItems[0].link === 'https://example.com/c');
+ok('keyword filter', matchesKeywords(rssItems[0], ['metlife']) && !matchesKeywords(rssItems[1], ['metlife']));
+ok('gi feeds configured', gi.feeds.length >= 5 && gi.feedKeywords.includes('MetLife'));
+ok('hc feeds empty is fine', Array.isArray(hc.feeds));
+ok('seed block empty without feeds', (await feedSeedBlock([], [])) === '');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

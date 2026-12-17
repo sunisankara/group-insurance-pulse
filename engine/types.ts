@@ -32,6 +32,10 @@ export interface ShowConfig {
   newsDoc: string;
   /** Evergreen practical-segment topic bank (shows/<id>/evergreen.md); '' when the show has none. */
   evergreenDoc: string;
+  /** Trade-press RSS sources scoured directly each run (shows/<id>/feeds.yaml); [] when none. */
+  feeds: { name: string; url: string }[];
+  /** Headline filter for feed seeds; empty = keep everything fresh. */
+  feedKeywords: string[];
 }
 
 export interface RankedStory {

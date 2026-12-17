@@ -1,0 +1,60 @@
+# Trade-press RSS sources scoured directly on every run (engine/feeds.ts).
+# Curated from Shankar's news collection, 2026-12-16. Only outlets with a
+# working feed live here; the rest of the source list (Employee Benefit News,
+# PLANADVISER, Insurance Innovation Reporter, Business Wire, Channel
+# NewsAsia, carrier newsrooms) is search-only via news.md until a feed URL
+# is found. Add a source here only after verifying its feed returns items.
+feeds:
+  - name: InvestmentNews
+    url: https://www.investmentnews.com/rss
+  - name: Insurance Business America
+    url: https://www.insurancebusinessmag.com/us/rss
+  - name: Artemis.bm
+    url: https://www.artemis.bm/feed/
+  - name: Reinsurance News
+    url: https://www.reinsurancene.ws/feed/
+  - name: Carrier Management
+    url: https://www.carriermanagement.com/feed/
+  - name: The Next Web
+    url: https://thenextweb.com/feed
+  - name: Money Marketing
+    url: https://www.moneymarketing.co.uk/feed/
+  # Added 2026-12-16 via source discovery audit, approved by Shankar.
+  - name: Insurance Journal
+    url: https://www.insurancejournal.com/rss/news
+  - name: HR Dive
+    url: https://www.hrdive.com/feeds/news
+
+# Headlines must mention a target carrier or a core topic to become seeds.
+keywords:
+  - MetLife
+  - Prudential
+  - Lincoln Financial
+  - Unum
+  - Hartford
+  - Sun Life
+  - Guardian
+  - Principal
+  - Mutual of Omaha
+  - Voya
+  - Reliance Matrix
+  - OneAmerica
+  - Securian
+  - Standard Insurance
+  - Aflac
+  - USAble
+  - Dearborn
+  - New York Life
+  - group benefits
+  - group insurance
+  - employee benefits
+  - voluntary benefits
+  - disability insurance
+  - paid family leave
+  - PFML
+  - ERISA
+  - pension risk transfer
+  - life insurance
+  - annuity
+  - reinsurance
+  - broker

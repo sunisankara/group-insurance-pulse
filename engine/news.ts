@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import fs from 'fs';
 import path from 'path';
 import { ShowConfig, RankedStory, EpisodeRecord } from './types.js';
+import { feedSeedBlock } from './feeds.js';
 
 function ai() {
   return new GoogleGenAI({ apiKey: process.env.API_KEY });
@@ -146,12 +147,13 @@ PRIORITY WATCH — standing editorial priority; this OVERRIDES the 48-hour rule 
 - If no development from a priority-watch company is dated ${day1} or ${day2}, widen the window for that company only: include its most recent genuine development dated between ${weekStart} and ${day2} that is NOT in RECENTLY COVERED TOPICS.
 - Whenever such a development exists, the candidate list MUST include at least one story per priority-watch company. A candidate list with none, when one exists, is a failure.`
     : '';
+  const seeds = await feedSeedBlock(cfg.feeds, cfg.feedKeywords, now);
   const prompt = `Act as a Senior Industry News Researcher.
 TODAY'S DATE IS: ${dateString(now)}.
 ${recentTopics(cfg.rssDir)}
 
 ${cfg.newsDoc}
-
+${seeds}
 TASK: Research and list 10 to 12 candidate business developments from the LAST 48 HOURS (${day1} or ${day2}).
 Cast a wide net across all the verticals and targets above — include M&A, regulatory moves, earnings signals, tech deployments, and distribution news. Prefer stories from major outlets and primary sources (company press releases, regulatory filings).
 
