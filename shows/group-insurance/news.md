@@ -32,6 +32,16 @@ Injury, Hospital Indemnity, Employee/Voluntary Benefits.
 - Regulatory changes (ERISA, PFML mandates, DOL rules, state DOI actions)
 - Earnings signals: loss ratios, premium growth, margin commentary
 - Technology deployments in claims, enrollment, billing, and commissions
+- **B2B / API employer–carrier connectivity** (standing interest, added
+  2026-12-17): how employers, benefits platforms, and carriers exchange
+  eligibility, enrollment, and evidence of insurability (EOI) data. Cover
+  EOI APIs and on-platform EOI launches (carrier × platform, e.g. Employee
+  Navigator, Selerix, bswift), eligibility/enrollment file vs API models,
+  standards and formats (LIMRA LDEx — BEM/EOIS/BCM — EDI 834, proprietary
+  layouts, companion guides), plan-configuration/case-setup APIs, connection
+  networks, and hard results (EOI completion rates, decision turnaround,
+  implementation timelines). Named carrier + named platform + a number is
+  the bar; generic "digital transformation" releases are not.
 - Broker/consultant moves (Mercer, WTW, Aon) and TPA news
 - Product launches with real differentiation (not me-too riders)
 
