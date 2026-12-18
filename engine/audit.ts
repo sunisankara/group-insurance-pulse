@@ -114,7 +114,8 @@ export function auditScript(
   const estMinutes = words / cfg.wordsPerMinute;
   const target = opts.targetMinutes ?? cfg.targetMinutes;
   const [lo, hi] = [Math.max(4, target - 3), target + 3];
-  if (estMinutes < lo || estMinutes > hi) {
+  const durationIssue = estMinutes < lo ? 'short' : estMinutes > hi ? 'long' : undefined;
+  if (durationIssue) {
     issues.push(
       `Estimated duration ${estMinutes.toFixed(1)} min (from ~${words} words) is outside the ${lo}-${hi} min band`
     );
@@ -268,9 +269,34 @@ export function auditScript(
   }
 
   const all = [...issues, ...warnings];
+  // Length feedback must be numeric (Dec 17, 2026: three attempts all came
+  // in at 1,200-1,400 words against a 15-minute target and fell back to a
+  // digest — "outside the band" alone never told the writer how far short
+  // it was, so each rewrite landed at the same length). State the previous
+  // word count, the floor, the target, and the exact deficit, and direct
+  // the expansion at fact/background coverage rather than padding.
+  let lengthFeedback = '';
+  if (durationIssue === 'short') {
+    const floorWords = Math.ceil(lo * cfg.wordsPerMinute);
+    const targetWords = Math.round(target * cfg.wordsPerMinute);
+    lengthFeedback =
+      `\nLENGTH — the previous attempt was ~${words} words (~${estMinutes.toFixed(1)} min). ` +
+      `It MUST be at least ${floorWords} words to pass and should aim for ~${targetWords} words ` +
+      `(${target} min): add at least ${floorWords - words} words, ideally ${Math.max(0, targetWords - words)}. ` +
+      `Do not rewrite at the same length. Expand every story segment from its FACTS, BACKGROUND and CONTEXT — ` +
+      `more named companies, numbers, dates, history and what happened last time — and give the last story as much room as the first. ` +
+      `Never pad with speculation, restated points, invented facts, or filler.`;
+  } else if (durationIssue === 'long') {
+    const ceilingWords = Math.floor(hi * cfg.wordsPerMinute);
+    const targetWords = Math.round(target * cfg.wordsPerMinute);
+    lengthFeedback =
+      `\nLENGTH — the previous attempt was ~${words} words (~${estMinutes.toFixed(1)} min). ` +
+      `It MUST be at most ${ceilingWords} words to pass and should aim for ~${targetWords} words ` +
+      `(${target} min): cut at least ${words - ceilingWords} words by tightening analysis, not by dropping stories or their key facts.`;
+  }
   const feedbackPrompt =
     all.length > 0
-      ? `AUDIT FEEDBACK — fix every issue below in the regenerated script:\n- ${all.join('\n- ')}`
+      ? `AUDIT FEEDBACK — fix every issue below in the regenerated script:\n- ${all.join('\n- ')}${lengthFeedback}`
       : undefined;
 
   return {
@@ -280,5 +306,26 @@ export function auditScript(
     warnings,
     feedbackPrompt,
     estimatedMinutes: estMinutes,
+    wordCount: words,
+    targetMinutes: target,
+    durationIssue,
   };
+}
+
+/**
+ * Fresh-but-short publishability (Dec 17, 2026): a complete fresh script
+ * whose ONLY hard defect is running under the duration band beats a repeat
+ * digest — a tight 9-minute fresh episode over 13 minutes of recaps, and
+ * it keeps the day's stories (and any weekly segment) on air. The floor
+ * keeps the Oct 2026 stub rule intact: nothing under 6 minutes, and
+ * nothing under 55% of the day's target, ever qualifies; any other hard
+ * issue (truncation, anecdote, asterisk, reprise, broken labels) still
+ * vetoes the script outright.
+ */
+export function isPublishableShortFresh(audit: AuditResult): boolean {
+  if (audit.durationIssue !== 'short') return false;
+  if (audit.issues.length !== 1) return false;
+  const est = audit.estimatedMinutes ?? 0;
+  const target = audit.targetMinutes ?? 0;
+  return est >= Math.max(6, target * 0.55);
 }

@@ -4,8 +4,10 @@
  *
  * Pipeline: recall news -> rank stories -> generate script -> audit (HARD
  *   GATE) -> synthesize audio -> master mp3 -> update feed.
- * Script fallback chain: fresh script (3 attempts) -> digest episode built
- *   from recent episodes (2 attempts) -> skip the day (exit non-zero).
+ * Script fallback chain: fresh script (3 attempts) -> longest complete
+ *   fresh-but-short script (duration its only hard defect, above the stub
+ *   floor) -> digest episode built from recent episodes (2 attempts) ->
+ *   encore -> skip the day (exit non-zero).
  * A broken or truncated script is NEVER published: a missing day costs a
  * day, a 2-minute stub costs listener trust. (Rule set 2026-10-22 after
  * the Oct 21 stub episode and a run of mid-sentence endings.)
@@ -21,7 +23,7 @@ import { recallCandidates, rankStories, getRecentCorpus, dedupeStories, pickEver
 import { generateScript, splitSegments, ContinuityContext } from './script.js';
 import { synthesizeSegment } from './voices.js';
 import { getChirpUsage } from './chirp.js';
-import { auditScript } from './audit.js';
+import { auditScript, isPublishableShortFresh } from './audit.js';
 import { buildDigestMaterial, generateDigestScript } from './digest.js';
 import { generateRSSFeed } from './rss.js';
 import { phoenixDate, publishedToday } from './dates.js';
@@ -59,6 +61,7 @@ async function tryFreshScript(
   let feedback: string | undefined;
   let lastIssues: string[] = [];
   let softOutcome: ScriptOutcome | null = null;
+  let shortOutcome: ScriptOutcome | null = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const script = await generateScript(cfg, stories, feedback, continuity, { targetMinutes, evergreen });
@@ -66,6 +69,19 @@ async function tryFreshScript(
       if (audit.passed) {
         console.log(`Script audit passed on attempt ${attempt} (~${audit.estimatedMinutes?.toFixed(1)} min estimated).`);
         return { script, audit, digest: false };
+      }
+      if (isPublishableShortFresh(audit)) {
+        // Complete and clean except for length: keep the longest such
+        // attempt. Remaining attempts still try to hit the band (the
+        // numeric length feedback tells them exactly how far to expand);
+        // this only airs if none of them does — fresh-but-short beats a
+        // repeat digest (Dec 17, 2026, second digest day running).
+        if (!shortOutcome || (audit.wordCount ?? 0) > (shortOutcome.audit.wordCount ?? 0)) {
+          shortOutcome = { script, audit, digest: false };
+        }
+        console.log(
+          `Script attempt ${attempt}/3 is fresh but short (~${audit.estimatedMinutes?.toFixed(1)} min, ~${audit.wordCount} words) — held as the fallback ahead of any digest.`
+        );
       }
       if (audit.hardPassed) {
         // Publishable, just not pretty: keep it as the fallback outcome and
@@ -93,6 +109,19 @@ async function tryFreshScript(
       issues: softOutcome.audit.warnings.map((w) => `waived warning: ${w}`),
     };
     return softOutcome;
+  }
+  if (shortOutcome) {
+    console.log(
+      `Publishing the longest fresh-but-short script (~${shortOutcome.audit.estimatedMinutes?.toFixed(1)} min vs ~${targetMinutes} min target) instead of a repeat digest.`
+    );
+    shortOutcome.audit = {
+      ...shortOutcome.audit,
+      issues: [
+        ...shortOutcome.audit.issues.map((i) => `waived short-duration: ${i}`),
+        ...shortOutcome.audit.warnings.map((w) => `waived warning: ${w}`),
+      ],
+    };
+    return shortOutcome;
   }
   console.log('Fresh script failed all 3 attempts. Last issues:', lastIssues.join('; '));
   return null;

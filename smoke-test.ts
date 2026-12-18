@@ -1,7 +1,7 @@
 import { loadShowConfig, resolveTtsProvider } from './engine/config.js';
 import { parseRanked, newsWindow, dedupeStories, extractLensNames, extractPriorityWatch, priorityWindow, extractEvergreenTopics, pickEvergreenTopic } from './engine/news.js';
 import { splitSegments, splitOversizedSegment } from './engine/script.js';
-import { auditScript } from './engine/audit.js';
+import { auditScript, isPublishableShortFresh } from './engine/audit.js';
 import { generateRSSFeed } from './engine/rss.js';
 import { phoenixDate, publishedToday } from './engine/dates.js';
 import { pickEncoreSource } from './engine/encore.js';
@@ -98,6 +98,19 @@ const shortScript = Array.from({length: 40}, (_, i) => `Aria: Briefing point ${i
   + '\nAria: Thanks for listening.\nDorian: We\'ll be back tomorrow.';
 ok('short script fails full-length band', auditScript(gi, shortScript).issues.some(i => i.includes('outside')));
 ok('short script passes scaled band', auditScript(gi, shortScript, [], { targetMinutes: 9 }).hardPassed);
+// Dec 17, 2026: all three fresh attempts ran 1,200-1,400 words against a
+// 15-minute target, hard-failed duration, and the show shipped a digest
+// for the second day running. Retry feedback must now carry the numeric
+// deficit, and a complete script whose only hard defect is shortness
+// (above the stub floor) must be publishable ahead of any digest — while
+// a tiny stub or a short script with any other hard defect still is not.
+const aShort = auditScript(gi, shortScript);
+ok('short audit reports word count + short flag', aShort.durationIssue === 'short' && (aShort.wordCount ?? 0) > 1000);
+ok('length feedback states the word deficit', /add at least \d+ words/.test(aShort.feedbackPrompt || '') && (aShort.feedbackPrompt || '').includes('Do not rewrite at the same length'));
+ok('fresh-but-short beats digest', isPublishableShortFresh(aShort));
+ok('tiny stub never publishable-short', !isPublishableShortFresh(aBad));
+ok('short plus asterisk never publishable-short', !isPublishableShortFresh(auditScript(gi, shortScript.replace('specific figures', '*specific* figures'))));
+ok('in-band script is not publishable-short (it just passes)', !isPublishableShortFresh(auditScript(gi, shortScript, [], { targetMinutes: 9 })));
 
 // 5c. Oct 31 regressions (the five-day GI outage): a digest script recycles
 // recent episodes BY DESIGN — it must fail the recycled-phrase check as a

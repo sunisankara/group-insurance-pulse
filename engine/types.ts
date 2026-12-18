@@ -80,4 +80,10 @@ export interface AuditResult {
   warnings: string[];
   feedbackPrompt?: string;
   estimatedMinutes?: number;
+  /** Dialogue word count behind estimatedMinutes. */
+  wordCount?: number;
+  /** The day's scaled target the duration band was checked against. */
+  targetMinutes?: number;
+  /** Set only when estimated duration fell outside the band. */
+  durationIssue?: 'short' | 'long';
 }
