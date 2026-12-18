@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { ShowConfig, RankedStory } from './types.js';
+import { ShowConfig, RankedStory, ConnectivityFraming } from './types.js';
 
 function ai() {
   return new GoogleGenAI({ apiKey: process.env.API_KEY });
@@ -133,6 +133,17 @@ export interface GenerateScriptOpts {
   targetMinutes?: number;
   /** Evergreen practical segment closing the episode on a thin-news day. */
   evergreen?: { topic: string; angle: string } | null;
+  /** Deterministic Friday B2B/API connectivity segment (Group Insurance). */
+  connectivity?: { framing: ConnectivityFraming } | null;
+}
+
+/** Prompt note for the Friday connectivity segment — exported for tests. */
+export function connectivitySegmentNote(connectivity: { framing: ConnectivityFraming }): string {
+  const framing =
+    connectivity.framing === 'catch-up'
+      ? 'This is the catch-up phase: some items are older landmark stories from earlier this year — introduce those honestly as catch-up ("one you may have missed earlier this year") with their original timing, and NEVER present a catch-up item as this week\'s news.'
+      : 'Cover what moved this week; if the brief says it was a quiet week, say so plainly and run it as a short trend check — where EOI, eligibility, and plan-design APIs stand and who is ahead.';
+  return `\n\nCONNECTIVITY SEGMENT: it is Friday, so after the news stories the episode carries its weekly B2B/API connectivity update — how employers, benefits platforms, and carriers connect and exchange eligibility, enrollment, and evidence-of-insurability data. It is the STORY block with lens: Connectivity update. Introduce it honestly as the Friday connectivity check, build it from its FACTS and CONTEXT like any other segment, and work the angles present in the material: the technology players, what carriers are doing, and standards/formats/trends. ${framing} Keep it grounded in the named companies and numbers there; the sign-off comes after the final segment.`;
 }
 
 export async function generateScript(
@@ -169,6 +180,8 @@ export async function generateScript(
     ? `\n\nEVERGREEN SEGMENT: today's news slate is thin, so after the news stories, close the episode with ONE practical briefing segment on "${opts.evergreen.topic}" — ${opts.evergreen.angle}. It is the final STORY block below (lens: Evergreen briefing). Introduce it honestly as a practical segment ("not a headline today, but something every leader here is working on"), build it from its FACTS and CONTEXT like any other segment, and keep it grounded in the named examples there. The sign-off comes after it.`
     : '';
 
+  const connectivityNote = opts.connectivity ? connectivitySegmentNote(opts.connectivity) : '';
+
   const prompt = `Write a ${targetMinutes}-minute conversational podcast script for "${cfg.title}" (${dateStr} edition).
 
 TARGET LENGTH: ~${targetWords} words of dialogue. Hit the target — a script that runs short or stops early is a failed script. Pace yourself across all the stories so the last story gets as much room as the first.
@@ -186,7 +199,7 @@ ${conversationRules(cfg)}
 - STRICT: only use the stories below. Do not invent stories, companies, or numbers.
 ${continuityBlock(continuity)}
 STORIES (each has an assigned analytical lens — argue that story primarily through that lens):
-${storiesBlock(stories)}${depthNote}${evergreenNote}
+${storiesBlock(stories)}${depthNote}${connectivityNote}${evergreenNote}
 ${feedbackSection}`;
 
   return generateText(cfg, prompt);

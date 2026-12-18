@@ -1,6 +1,6 @@
 import { loadShowConfig, resolveTtsProvider } from './engine/config.js';
-import { parseRanked, newsWindow, dedupeStories, extractLensNames, extractPriorityWatch, priorityWindow, extractEvergreenTopics, pickEvergreenTopic } from './engine/news.js';
-import { splitSegments, splitOversizedSegment } from './engine/script.js';
+import { parseRanked, newsWindow, dedupeStories, extractLensNames, extractPriorityWatch, priorityWindow, extractEvergreenTopics, pickEvergreenTopic, shouldAddConnectivitySegment, connectivityFraming, connectivityBriefPrompt, connectivityHeadline, pickCatchUpLandmarks, slateHasConnectivity } from './engine/news.js';
+import { splitSegments, splitOversizedSegment, connectivitySegmentNote } from './engine/script.js';
 import { auditScript, isPublishableShortFresh } from './engine/audit.js';
 import { generateRSSFeed } from './engine/rss.js';
 import { phoenixDate, publishedToday } from './engine/dates.js';
@@ -317,6 +317,41 @@ ok('keyword filter', matchesKeywords(rssItems[0], ['metlife']) && !matchesKeywor
 ok('gi feeds configured', gi.feeds.length >= 5 && gi.feedKeywords.includes('MetLife'));
 ok('hc feeds empty is fine', Array.isArray(hc.feeds));
 ok('seed block empty without feeds', (await feedSeedBlock([], [])) === '');
+
+// Friday B2B/API connectivity segment (cadence set 2026-12-17; the
+// prompt-only version shipped zero connectivity content on Fri Dec 18,
+// 2026). Deterministic: GI Fridays always add it unless the slate already
+// carries a connectivity story; other days and Healthcare never do.
+// Phoenix is UTC-7 year-round: 18:00Z is 11:00 AM Phoenix the same day.
+const connSlate = [mk('Mutual of Omaha discloses data breach', 'Mutual of Omaha said a breach exposed policyholder data')];
+const friDec18 = new Date('2026-12-18T18:00:00Z'); // Friday, catch-up phase opens
+const thuDec17 = new Date('2026-12-17T18:00:00Z'); // Thursday
+ok('connectivity gated on in gi config only', gi.fridayConnectivitySegment === true && !hc.fridayConnectivitySegment);
+ok('friday gi adds connectivity segment', shouldAddConnectivitySegment(gi, connSlate, friDec18).add);
+ok('non-friday gi does not add connectivity', !shouldAddConnectivitySegment(gi, connSlate, thuDec17).add && !shouldAddConnectivitySegment(gi, connSlate, thuDec17).due);
+ok('healthcare friday does not add connectivity', !shouldAddConnectivitySegment(hc, connSlate, friDec18).add && !shouldAddConnectivitySegment(hc, connSlate, friDec18).due);
+// Phoenix day boundary: 06:30Z Saturday is still Friday 23:30 in Phoenix;
+// 06:30Z Friday is still Thursday 23:30 in Phoenix.
+ok('connectivity uses phoenix friday (late)', shouldAddConnectivitySegment(gi, connSlate, new Date('2026-12-19T06:30:00Z')).add);
+ok('connectivity uses phoenix friday (early utc is thursday)', !shouldAddConnectivitySegment(gi, connSlate, new Date('2026-12-18T06:30:00Z')).add);
+const connAlready = [mk('Principal launches EOI API on Employee Navigator', 'Principal said evidence of insurability decisions now return in minutes')];
+const dupDecision = shouldAddConnectivitySegment(gi, connAlready, friDec18);
+ok('slate already carrying connectivity does not duplicate', dupDecision.due && !dupDecision.add);
+ok('connectivity detection: breach/earnings are not connectivity', !slateHasConnectivity(connSlate) && !slateHasConnectivity([mk('Workday Q3 earnings beat', 'Workday reported revenue up 12 percent')]));
+ok('connectivity detection: LDEx standard counts', slateHasConnectivity([mk('LIMRA releases LDEx BCM update', 'The LDEx standard adds plan-design fields')]));
+// Catch-up framing Dec 18, 2026 – Jan 15, 2027 inclusive, weekly after.
+ok('catch-up framing on Dec 18 2026', connectivityFraming(friDec18) === 'catch-up');
+ok('catch-up framing on Jan 15 2027 (last catch-up friday)', connectivityFraming(new Date('2027-01-15T18:00:00Z')) === 'catch-up' && shouldAddConnectivitySegment(gi, connSlate, new Date('2027-01-15T18:00:00Z')).add);
+ok('weekly framing after Jan 15 2027', connectivityFraming(new Date('2027-01-22T18:00:00Z')) === 'weekly' && shouldAddConnectivitySegment(gi, connSlate, new Date('2027-01-22T18:00:00Z')).add);
+const catchUpPrompt = connectivityBriefPrompt(gi, 'catch-up', friDec18);
+ok('catch-up brief prompt carries landmarks + honest framing', catchUpPrompt.includes('Employee Navigator EOI API wave') && catchUpPrompt.includes('may have missed') && catchUpPrompt.includes('never present an older landmark as this week'));
+const weeklyPrompt = connectivityBriefPrompt(gi, 'weekly', new Date('2027-01-22T18:00:00Z'));
+ok('weekly brief prompt is latest-only with quiet-week trend check', weeklyPrompt.includes('TREND CHECK') && weeklyPrompt.includes('quiet week') && !weeklyPrompt.includes('Noyo joining ThreeFlow'));
+ok('brief prompt covers the three angles', catchUpPrompt.includes('TECHNOLOGY PLAYERS') && catchUpPrompt.includes('WHAT CARRIERS ARE DOING') && catchUpPrompt.includes('STANDARDS, FORMATS, AND TRENDS'));
+ok('catch-up landmarks rotate by week', pickCatchUpLandmarks(friDec18).join() !== pickCatchUpLandmarks(new Date('2026-12-25T18:00:00Z')).join());
+ok('connectivity headline follows framing', connectivityHeadline('catch-up') !== connectivityHeadline('weekly'));
+ok('script note names friday check + catch-up honesty', connectivitySegmentNote({ framing: 'catch-up' }).includes('Friday connectivity check') && connectivitySegmentNote({ framing: 'catch-up' }).includes('NEVER present a catch-up item'));
+ok('script note weekly quiet-week trend check', connectivitySegmentNote({ framing: 'weekly' }).includes('trend check'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

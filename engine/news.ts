@@ -1,8 +1,9 @@
 import { GoogleGenAI } from '@google/genai';
 import fs from 'fs';
 import path from 'path';
-import { ShowConfig, RankedStory, EpisodeRecord } from './types.js';
+import { ShowConfig, RankedStory, EpisodeRecord, ConnectivityFraming } from './types.js';
 import { feedSeedBlock } from './feeds.js';
+import { phoenixDate, isPhoenixFriday } from './dates.js';
 
 function ai() {
   return new GoogleGenAI({ apiKey: process.env.API_KEY });
@@ -322,6 +323,185 @@ Do not add any other text.`;
     ai().models.generateContent({
       model: cfg.textModel,
       contents: prompt,
+      config: { tools: [{ googleSearch: {} }], thinkingConfig: { thinkingBudget: 0 } },
+    })
+  );
+  const text = response.text || '';
+  const get = (label: string) => {
+    const m = text.match(new RegExp(`${label}:\\s*([\\s\\S]*?)(?=\\n[A-Z]+:|$)`, 'i'));
+    return m ? m[1].trim() : '';
+  };
+  return { facts: get('FACTS'), context: get('CONTEXT') };
+}
+
+/**
+ * Friday B2B/API connectivity segment (cadence set 2026-12-17, spec in
+ * shows/group-insurance/news.md): one connectivity update per week in the
+ * Friday episode — technology players, what carriers are doing, and
+ * standards/formats/trends; a quiet week gets a short trend check, never
+ * silence. This is deterministic engine behaviour mirroring the evergreen
+ * mechanism above, because the cadence as prompt text alone failed on its
+ * first Friday (Dec 18, 2026: fresh episode, zero connectivity content,
+ * the thin-day evergreen segment filled the slot instead). Gated by show
+ * config (`fridayConnectivitySegment`), so Healthcare is unaffected.
+ * Exported for tests.
+ */
+
+/** Catch-up phase: older landmark stories deliberately included. Phoenix dates, inclusive. */
+export const CONNECTIVITY_CATCHUP_START = '2026-12-18';
+export const CONNECTIVITY_CATCHUP_END = '2027-01-15';
+
+/** Lens label for the segment story; run.ts excludes it from mainStories
+ *  (and therefore the 7-day dedup corpus), exactly like 'Evergreen briefing'. */
+export const CONNECTIVITY_LENS = 'Connectivity update';
+
+export function connectivityFraming(now: Date = new Date()): ConnectivityFraming {
+  const d = phoenixDate(now);
+  return d >= CONNECTIVITY_CATCHUP_START && d <= CONNECTIVITY_CATCHUP_END ? 'catch-up' : 'weekly';
+}
+
+export function connectivityHeadline(framing: ConnectivityFraming): string {
+  return framing === 'catch-up'
+    ? 'Connectivity catch-up: how employers and carriers are wiring up EOI and eligibility'
+    : 'Weekly connectivity update: EOI, eligibility, and the carrier API race';
+}
+
+/**
+ * Landmark stories for the catch-up phase (news.md). Rotated two at a
+ * time by week so consecutive catch-up Fridays do not brief the same
+ * landmark twice — the segment is kept out of the dedup corpus like
+ * evergreen, so rotation, not dedup, is the anti-repeat mechanism here.
+ */
+export const CONNECTIVITY_LANDMARKS = [
+  'the Employee Navigator EOI API wave (Principal, Reliance Matrix)',
+  'Pacific Life × Selerix on-platform EOI',
+  'Lincoln LincSmart',
+  'Securian Platform Connect',
+  'Noyo joining ThreeFlow',
+  'LIMRA LDEx BEM 2.0 / EOIS / BCM releases',
+];
+
+export function pickCatchUpLandmarks(now: Date = new Date()): string[] {
+  const start = new Date(`${CONNECTIVITY_CATCHUP_START}T12:00:00Z`).getTime();
+  const weeks = Math.max(0, Math.floor((now.getTime() - start) / (7 * 86400000)));
+  const n = CONNECTIVITY_LANDMARKS.length;
+  return [CONNECTIVITY_LANDMARKS[(2 * weeks) % n], CONNECTIVITY_LANDMARKS[(2 * weeks + 1) % n]];
+}
+
+/**
+ * Strong connectivity signals: named connection players/programs and the
+ * standards vocabulary. Deliberately NOT bare 'eligibility', 'Workday',
+ * 'ADP', or 'Alight' — those appear in earnings and general benefits
+ * stories that are not connectivity coverage, and a false positive here
+ * would suppress the week's only segment.
+ */
+const CONNECTIVITY_TERMS: RegExp[] = [
+  /\bemployee navigator\b/i,
+  /\bselerix\b/i,
+  /\bbswift\b/i,
+  /\bbusinessolver\b/i,
+  /\bbenefitfocus\b/i,
+  /\bplansource\b/i,
+  /\bnoyo\b/i,
+  /\bthreeflow\b/i,
+  /\bempyrean\b/i,
+  /\blincsmart\b/i,
+  /\bplatform connect\b/i,
+  /\bldex\b/i,
+  /\bevidence of insurability\b/i,
+  /\beoi\b/i,
+  /\b834\b/,
+  /\bcarrier connection/i,
+  /\bcarrier api/i,
+  /\bconnectivity\b/i,
+  /\bbenefits administration platform/i,
+  /\b(eligibility|enrollment|plan[-\s]design|case[-\s]setup) api/i,
+  /\bapi integration/i,
+];
+
+export function storyIsConnectivity(s: RankedStory): boolean {
+  const text = `${s.headline} ${s.facts} ${s.context} ${s.background || ''}`;
+  return CONNECTIVITY_TERMS.some((re) => re.test(text));
+}
+
+export function slateHasConnectivity(stories: RankedStory[]): boolean {
+  return stories.some(storyIsConnectivity);
+}
+
+export interface ConnectivityDecision {
+  /** The cadence applies today (right show, Friday in Phoenix). */
+  due: boolean;
+  /** A segment must be added (due, and the slate does not already cover it). */
+  add: boolean;
+  framing: ConnectivityFraming;
+  reason: string;
+}
+
+export function shouldAddConnectivitySegment(
+  cfg: ShowConfig,
+  stories: RankedStory[],
+  now: Date = new Date()
+): ConnectivityDecision {
+  const framing = connectivityFraming(now);
+  if (!cfg.fridayConnectivitySegment) {
+    return { due: false, add: false, framing, reason: `show '${cfg.id}' has no Friday connectivity segment` };
+  }
+  if (!isPhoenixFriday(now)) {
+    return { due: false, add: false, framing, reason: 'not a Friday in America/Phoenix' };
+  }
+  if (slateHasConnectivity(stories)) {
+    return {
+      due: true,
+      add: false,
+      framing,
+      reason: 'ranked slate already contains a connectivity story; no second segment',
+    };
+  }
+  return { due: true, add: true, framing, reason: `Friday connectivity segment due (${framing} framing)` };
+}
+
+/** Pure prompt builder for the brief — exported so tests can pin the framing. */
+export function connectivityBriefPrompt(
+  cfg: ShowConfig,
+  framing: ConnectivityFraming,
+  now: Date = new Date()
+): string {
+  const framingBlock =
+    framing === 'catch-up'
+      ? `FRAMING — CATCH-UP PHASE (Dec 18, 2026 – Jan 15, 2027): the audience is coming up to speed on this space, so deliberately include one or two OLDER landmark stories from 2025–2026 alongside anything fresh this week. This week's catch-up focus: ${pickCatchUpLandmarks(now).join('; ')}. Research those properly — named carrier or player, named counterpart, a number, and the ORIGINAL date it happened. Frame them as catch-up ("one you may have missed earlier this year"); never present an older landmark as this week's news. If something genuinely major moved this week, lead with it and use one landmark.`
+      : `FRAMING — WEEKLY UPDATE: cover what moved THIS WEEK (the last 7 days) across players, carriers, and standards — latest news only, no older landmark stories. If it was a quiet week with no genuine development, say so plainly in the brief and produce a short TREND CHECK instead: where EOI APIs, eligibility/enrollment APIs, and plan-design/case-setup APIs stand right now, who is ahead, and what the hard numbers say (EOI completion rates, decision turnaround, error/reconciliation rates). A quiet week still gets a segment — never return an empty brief.`;
+  return `Act as a Senior Industry Researcher preparing the Friday B2B/API connectivity update for "${cfg.title}", a show for senior leaders at major US group insurance carriers.
+
+TODAY'S DATE IS: ${dateString(now)}.
+${framingBlock}
+
+Cover the three angles, as far as real material allows:
+1. TECHNOLOGY PLAYERS — benefits administration platforms (Employee Navigator, Selerix, bswift, Businessolver, Benefitfocus, PlanSource, ADP, Workday, Alight, Empyrean), connection networks and API intermediaries (Noyo/ThreeFlow and peers), HRIS/payroll connectors, new entrants: who is building what, partnerships, funding, M&A, pricing.
+2. WHAT CARRIERS ARE DOING — named API/integration programs (e.g. Lincoln LincSmart, Securian Platform Connect), EOI APIs and on-platform EOI launches, eligibility/enrollment file vs API models, plan-configuration/case-setup APIs, partner tiers, and how each carrier is reducing employer/broker implementation effort (setup time, file testing, single sign-on, decision callbacks).
+3. STANDARDS, FORMATS, AND TRENDS — LIMRA LDEx (BEM/EOIS/BCM), EDI 834 and companion-guide sprawl, proprietary layouts vs APIs, real-time vs batch, employee-population/census data quality, and hard results.
+
+TASK: Research this and produce a compact, fact-dense brief the hosts can build a 3-4 minute segment from. The bar is named carrier or player + named counterpart + a number; generic "digital transformation" releases are not material. No generic advice untethered to a named example or a number, and never invent a development, date, or figure.
+
+OUTPUT FORMAT — exactly these labeled lines:
+FACTS: [5-7 bullets: named examples, counterparties, dates, numbers, concrete results]
+CONTEXT: [2-3 sentences: why this matters to a senior carrier leader right now, who is ahead, and the main tension or trade-off]
+
+Do not add any other text.`;
+}
+
+/**
+ * Search-grounded brief for the Friday connectivity segment — same
+ * grounding discipline as evergreenBrief.
+ */
+export async function connectivityBrief(
+  cfg: ShowConfig,
+  framing: ConnectivityFraming,
+  now: Date = new Date()
+): Promise<{ facts: string; context: string }> {
+  const response = await withRetry(() =>
+    ai().models.generateContent({
+      model: cfg.textModel,
+      contents: connectivityBriefPrompt(cfg, framing, now),
       config: { tools: [{ googleSearch: {} }], thinkingConfig: { thinkingBudget: 0 } },
     })
   );

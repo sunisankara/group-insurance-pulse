@@ -50,6 +50,7 @@ export function loadShowConfig(showId: string, repoRoot: string = process.cwd())
     textModel: raw.textModel || 'gemini-2.5-flash',
     targetMinutes: raw.targetMinutes || 15,
     wordsPerMinute: raw.wordsPerMinute || 150,
+    fridayConnectivitySegment: raw.fridayConnectivitySegment === true,
     rssDir: raw.rssDir,
     scheduleCron: raw.scheduleCron || '',
     hostsDoc: readDoc('hosts.md'),

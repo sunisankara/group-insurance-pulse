@@ -25,6 +25,11 @@ ttsModel: gemini-3.8-flash-tts
 textModel: gemini-2.5-flash
 targetMinutes: 15
 wordsPerMinute: 150
+# Deterministic Friday B2B/API connectivity update segment (cadence set
+# 2026-12-17; see news.md). Engine-enforced in run.ts/news.ts — prompt
+# text alone let the Dec 18, 2026 episode ship with zero connectivity
+# content. Healthcare does not set this and is unaffected.
+fridayConnectivitySegment: true
 # NOTE: 'rss' keeps the existing feed URL identical:
 # https://sunisankara.github.io/group-insurance-pulse/rss/feed.xml
 # Existing Spotify subscribers are unaffected by the migration.

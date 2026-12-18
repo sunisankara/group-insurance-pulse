@@ -24,6 +24,12 @@ export interface ShowConfig {
   textModel: string;
   targetMinutes: number;
   wordsPerMinute: number;
+  /**
+   * Deterministic Friday B2B/API connectivity segment (show.yaml
+   * `fridayConnectivitySegment: true`). Only Group Insurance sets it;
+   * shows without it (Healthcare) never get the segment.
+   */
+  fridayConnectivitySegment?: boolean;
   rssDir: string; // relative output dir, e.g. 'rss' or 'rss/healthcare'
   scheduleCron: string;
   // loaded markdown docs
@@ -37,6 +43,14 @@ export interface ShowConfig {
   /** Headline filter for feed seeds; empty = keep everything fresh. */
   feedKeywords: string[];
 }
+
+/**
+ * Framing for the Friday connectivity segment: 'catch-up' during the
+ * Dec 18, 2026 – Jan 15, 2027 window (older landmark stories deliberately
+ * included while the audience comes up to speed), 'weekly' otherwise
+ * (latest news only, quiet week = short trend check).
+ */
+export type ConnectivityFraming = 'catch-up' | 'weekly';
 
 export interface RankedStory {
   rank: number;
