@@ -1,6 +1,7 @@
 import { loadShowConfig, resolveTtsProvider } from './engine/config.js';
 import { parseRanked, newsWindow, dedupeStories, extractLensNames, extractPriorityWatch, priorityWindow, extractEvergreenTopics, pickEvergreenTopic, shouldAddConnectivitySegment, connectivityFraming, connectivityBriefPrompt, connectivityHeadline, pickCatchUpLandmarks, slateHasConnectivity } from './engine/news.js';
-import { splitSegments, splitOversizedSegment, connectivitySegmentNote } from './engine/script.js';
+import { splitSegments, splitOversizedSegment, connectivitySegmentNote, specialSegmentNote } from './engine/script.js';
+import { specialFor, outlookBriefPrompt, buildSpecialStories } from './engine/special.js';
 import { auditScript, isPublishableShortFresh } from './engine/audit.js';
 import { generateRSSFeed } from './engine/rss.js';
 import { phoenixDate, publishedToday } from './engine/dates.js';
@@ -352,6 +353,33 @@ ok('catch-up landmarks rotate by week', pickCatchUpLandmarks(friDec18).join() !=
 ok('connectivity headline follows framing', connectivityHeadline('catch-up') !== connectivityHeadline('weekly'));
 ok('script note names friday check + catch-up honesty', connectivitySegmentNote({ framing: 'catch-up' }).includes('Friday connectivity check') && connectivitySegmentNote({ framing: 'catch-up' }).includes('NEVER present a catch-up item'));
 ok('script note weekly quiet-week trend check', connectivitySegmentNote({ framing: 'weekly' }).includes('trend check'));
+
+// Dec 31, 2026 year-in-review specials (Shankar's ask 2026-12-30): each
+// show airs its OWN review/predictions special from its own archive —
+// never a combined episode — and only on the scheduled Phoenix date.
+const dec31 = new Date('2026-12-31T18:00:00Z'); // Thu Dec 31, 11:00 Phoenix
+const giSpecial = specialFor(gi, dec31);
+const hcSpecial = specialFor(hc, dec31);
+ok('gi special scheduled Dec 31 2026', !!giSpecial && giSpecial.date === '2026-12-31');
+ok('hc special scheduled Dec 31 2026', !!hcSpecial && hcSpecial.date === '2026-12-31');
+ok('no special Dec 30 or Jan 1', !specialFor(gi, new Date('2026-12-30T18:00:00Z')) && !specialFor(hc, new Date('2027-01-01T18:00:00Z')));
+// Phoenix boundary: 06:30Z Jan 1 is still Dec 31 23:30 in Phoenix.
+ok('special uses phoenix date (late)', !!specialFor(gi, new Date('2027-01-01T06:30:00Z')));
+ok('specials are per-show, not combined', !!giSpecial && !!hcSpecial && giSpecial.reviewFacts !== hcSpecial.reviewFacts && giSpecial.predictions[0].call !== hcSpecial.predictions[0].call);
+ok('each special has 4 falsifiable predictions', !!giSpecial && !!hcSpecial && giSpecial.predictions.length === 4 && hcSpecial.predictions.length === 4 && [...giSpecial.predictions, ...hcSpecial.predictions].every(p => p.call.length > 20 && p.wrongIf.length > 10));
+ok('opening acknowledges first year, learnt and matured', !!giSpecial && giSpecial.opening.includes('first year') && giSpecial.opening.includes('learnt') && giSpecial.opening.includes('matured'));
+const fakeArchive = [
+  { id: '2', date: '2026-12-30T10:40:00Z', title: 'x', script: '', audioUrl: 'a.mp3', topics: [], mainStories: [], status: 'published' },
+  { id: '1', date: '2026-04-15T10:40:00Z', title: 'y', script: '', audioUrl: 'b.mp3', topics: [], mainStories: [], status: 'published' },
+];
+const giStories = buildSpecialStories(gi, giSpecial!, fakeArchive as any, { facts: 'FACT A', context: 'CTX A' });
+ok('special slate is 4 segments in order', giStories.length === 4 && giStories[0].headline.includes('first year') && giStories[3].headline.includes('Bold predictions'));
+ok('special opening carries live archive stats', giStories[0].facts.includes('2 episodes') && giStories[0].facts.includes('April 15, 2026'));
+ok('predictions numbered with wrong-if', giStories[3].facts.includes('Prediction 1:') && giStories[3].facts.includes('Prediction 4:') && giStories[3].facts.includes('We are wrong if'));
+ok('outlook brief lands in segment 3', giStories[2].facts === 'FACT A' && giStories[2].context === 'CTX A');
+const outlookPrompt = outlookBriefPrompt(hc, hcSpecial!, dec31);
+ok('outlook prompt is grounded, no speculation as fact', outlookPrompt.includes('2027 outlook') && outlookPrompt.includes('Never invent') && outlookPrompt.includes('do not present speculation as fact'));
+ok('special script note: first year + numbered + score next December', specialSegmentNote().includes('first year') && specialSegmentNote().includes('learnt and matured') && specialSegmentNote().includes('NUMBERED') && specialSegmentNote().includes('score the predictions'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

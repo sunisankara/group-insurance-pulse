@@ -135,6 +135,11 @@ export interface GenerateScriptOpts {
   evergreen?: { topic: string; angle: string } | null;
   /** Deterministic Friday B2B/API connectivity segment (Group Insurance). */
   connectivity?: { framing: ConnectivityFraming } | null;
+  /**
+   * Date-triggered special episode (e.g. the Dec 31, 2026 year-in-review):
+   * the slate is the special's own segments, not the day's news.
+   */
+  special?: boolean;
 }
 
 /** Prompt note for the Friday connectivity segment — exported for tests. */
@@ -144,6 +149,11 @@ export function connectivitySegmentNote(connectivity: { framing: ConnectivityFra
       ? 'This is the catch-up phase: some items are older landmark stories from earlier this year — introduce those honestly as catch-up ("one you may have missed earlier this year") with their original timing, and NEVER present a catch-up item as this week\'s news.'
       : 'Cover what moved this week; if the brief says it was a quiet week, say so plainly and run it as a short trend check — where EOI, eligibility, and plan-design APIs stand and who is ahead.';
   return `\n\nCONNECTIVITY SEGMENT: it is Friday, so after the news stories the episode carries its weekly B2B/API connectivity update — how employers, benefits platforms, and carriers connect and exchange eligibility, enrollment, and evidence-of-insurability data. It is the STORY block with lens: Connectivity update. Introduce it honestly as the Friday connectivity check, build it from its FACTS and CONTEXT like any other segment, and work the angles present in the material: the technology players, what carriers are doing, and standards/formats/trends. ${framing} Keep it grounded in the named companies and numbers there; the sign-off comes after the final segment.`;
+}
+
+/** Prompt note for a special episode — exported for tests. */
+export function specialSegmentNote(): string {
+  return `\n\nSPECIAL EPISODE — YEAR IN REVIEW: today is not a news day. This is the show's 2026 year-in-review special, and the STORY blocks below are its four segments in order: (1) our first year, (2) 2026 in review, (3) the 2027 outlook, (4) bold predictions for 2027. OPEN by acknowledging that 2026 was the show's first year and that the hosts have learnt and matured — use the opening material in segment 1, in the hosts' own words, both hosts speaking from the start. There is no cold open and no daily episode shape today; ignore any instruction above that assumes one. Narrate the 2026 themes as a story of the year, not a list of headlines, and keep every claim tied to the facts in the material — never invent stories, companies, or numbers beyond it. In the outlook segment, keep what is already scheduled or decided distinct from what is merely expected. In the predictions segment, present each prediction NUMBERED ("prediction one", "prediction two", and so on), state plainly that these are the hosts' own predictions, give the reasoning anchored to facts already stated in the episode, and say what would prove each one wrong. Close by inviting listeners to score the predictions when the show revisits them next December, then the usual sign-off.`;
 }
 
 export async function generateScript(
@@ -181,6 +191,7 @@ export async function generateScript(
     : '';
 
   const connectivityNote = opts.connectivity ? connectivitySegmentNote(opts.connectivity) : '';
+  const specialNote = opts.special ? specialSegmentNote() : '';
 
   const prompt = `Write a ${targetMinutes}-minute conversational podcast script for "${cfg.title}" (${dateStr} edition).
 
@@ -199,7 +210,7 @@ ${conversationRules(cfg)}
 - STRICT: only use the stories below. Do not invent stories, companies, or numbers.
 ${continuityBlock(continuity)}
 STORIES (each has an assigned analytical lens — argue that story primarily through that lens):
-${storiesBlock(stories)}${depthNote}${connectivityNote}${evergreenNote}
+${storiesBlock(stories)}${depthNote}${connectivityNote}${evergreenNote}${specialNote}
 ${feedbackSection}`;
 
   return generateText(cfg, prompt);

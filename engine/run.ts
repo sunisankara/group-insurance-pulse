@@ -32,6 +32,7 @@ import {
   CONNECTIVITY_LENS,
 } from './news.js';
 import { generateScript, splitSegments, ContinuityContext } from './script.js';
+import { specialFor, outlookBrief, buildSpecialStories } from './special.js';
 import { synthesizeSegment } from './voices.js';
 import { getChirpUsage } from './chirp.js';
 import { auditScript, isPublishableShortFresh } from './audit.js';
@@ -54,6 +55,10 @@ interface ScriptOutcome {
   script: string;
   audit: AuditResult;
   digest: boolean;
+  /** Special episodes carry their own title instead of the top headline. */
+  titleOverride?: string;
+  /** Special episodes stay out of the 7-day dedup corpus, like digests. */
+  excludeFromCorpus?: boolean;
 }
 
 /**
@@ -68,7 +73,8 @@ async function tryFreshScript(
   continuity: ContinuityContext,
   targetMinutes: number,
   evergreen: { topic: string; angle: string } | null,
-  connectivity: { framing: ConnectivityFraming } | null = null
+  connectivity: { framing: ConnectivityFraming } | null = null,
+  special = false
 ): Promise<ScriptOutcome | null> {
   let feedback: string | undefined;
   let lastIssues: string[] = [];
@@ -76,7 +82,7 @@ async function tryFreshScript(
   let shortOutcome: ScriptOutcome | null = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const script = await generateScript(cfg, stories, feedback, continuity, { targetMinutes, evergreen, connectivity });
+      const script = await generateScript(cfg, stories, feedback, continuity, { targetMinutes, evergreen, connectivity, special });
       const audit = auditScript(cfg, script, recentScripts, { targetMinutes });
       if (audit.passed) {
         console.log(`Script audit passed on attempt ${attempt} (~${audit.estimatedMinutes?.toFixed(1)} min estimated).`);
@@ -259,114 +265,145 @@ async function run() {
     previousTail: prev ? (prev.script || '').slice(-900) : '',
   };
 
-  console.log('Step 1: Recalling candidate stories...');
-  const candidates = await recallCandidates(cfg);
-  if (!candidates.trim()) throw new Error('News recall returned empty');
-
-  console.log('Step 2: Ranking stories (up to 8 candidates, hard-deduped)...');
-  const ranked = await rankStories(cfg, candidates, 8);
-  if (ranked.length === 0) throw new Error('Ranking returned no stories');
-  const fresh = dedupeStories(ranked, getRecentCorpus(cfg.rssDir));
-  // Facts-first revamp (Nov 27, 2026): NO repeat refill anymore. The old
-  // code topped a thin slate back up to 3 with stories from the last 7
-  // days; Shankar's direction is the opposite — fewer stories covered
-  // deeper, a shorter episode, and an evergreen practical segment on
-  // truly thin days. Zero fresh stories still fails the day into the
-  // digest/encore chain.
-  const stories: RankedStory[] = fresh.slice(0, 5);
-  if (stories.length === 0) throw new Error('Ranking returned no fresh stories after dedup');
-  if (stories.length < fresh.length || stories.length < ranked.length) {
-    console.log(`Slate: ${stories.length} fresh stor${stories.length === 1 ? 'y' : 'ies'} (ranked ${ranked.length}, fresh after dedup ${fresh.length}).`);
-  }
-
-  // Friday connectivity segment (Group Insurance only, cadence set
-  // 2026-12-17): deterministic, mirroring the evergreen mechanism below —
-  // a search-grounded brief pushed as a segment story. Decided against
-  // the ranked news slate BEFORE any evergreen segment is added, so an
-  // evergreen topic can never suppress it, and skipped only when the
-  // slate already carries a connectivity story. A failed/empty brief
-  // never kills the day, but it is logged as an ERROR naming the missed
-  // cadence — the segment must never vanish silently (that is exactly
-  // what happened on Dec 18, 2026, when it existed only as prompt text).
-  const newsCount = stories.length;
-  const connectivityDecision = shouldAddConnectivitySegment(cfg, stories);
-  let connectivity: { framing: ConnectivityFraming } | null = null;
-  if (connectivityDecision.add) {
+  // Date-triggered special episode (Dec 31, 2026 year-in-review specials,
+  // Shankar's ask 2026-12-30): each show airs its OWN review/outlook/
+  // predictions special built from its own archive — never a combined
+  // episode. The special replaces today's news slate; if its outlook
+  // brief or script fails, fall through to the normal daily pipeline so
+  // the day is never lost to the special.
+  let outcome: ScriptOutcome | null = null;
+  let stories: RankedStory[] = [];
+  const special = specialFor(cfg);
+  if (special) {
+    console.log(`Special episode today: "${special.title}" — building from this show's own archive.`);
     try {
-      const brief = await connectivityBrief(cfg, connectivityDecision.framing);
-      if (brief.facts) {
-        connectivity = { framing: connectivityDecision.framing };
-        stories.push({
-          rank: stories.length + 1,
-          headline: connectivityHeadline(connectivityDecision.framing),
-          facts: brief.facts,
-          context: brief.context,
-          lens: CONNECTIVITY_LENS,
-        });
-        console.log(`Friday connectivity segment added (${connectivityDecision.framing} framing).`);
+      const outlook = await outlookBrief(cfg, special);
+      if (!outlook.facts) throw new Error('2027 outlook brief came back empty');
+      stories = buildSpecialStories(cfg, special, episodes, outlook);
+      outcome = await tryFreshScript(cfg, stories, recentScripts, continuity, cfg.targetMinutes, null, null, true);
+      if (outcome) {
+        outcome.titleOverride = special.title;
+        outcome.excludeFromCorpus = true;
+        console.log('Special episode script passed the audit gate.');
       } else {
-        console.error(
-          'ERROR: Friday connectivity brief came back empty — publishing WITHOUT the weekly connectivity update; the Friday cadence is missed this week.'
-        );
+        console.error('ERROR: special episode script failed all attempts — falling back to a normal episode today.');
       }
     } catch (err: any) {
-      console.error(
-        `ERROR: Friday connectivity brief failed (${err?.message || err}) — publishing WITHOUT the weekly connectivity update; the Friday cadence is missed this week.`
-      );
+      console.error(`ERROR: special episode failed (${err?.message || err}) — falling back to a normal episode today.`);
+      outcome = null;
     }
-  } else if (connectivityDecision.due) {
-    console.log(`Friday connectivity cadence covered by the slate: ${connectivityDecision.reason}.`);
   }
 
-  // Thin day (1-2 fresh stories): close with an evergreen practical
-  // segment built from a search-grounded brief — substantive and
-  // fact-anchored, not padding. A failed brief never kills the day.
-  // Keyed on the news count, not stories.length, so a Friday connectivity
-  // segment does not mask a thin slate. Both segments may air together
-  // (thin Friday): connectivity after the news, evergreen closing; the
-  // target math below adds ~3 min for each, so a 1-2 story Friday lands
-  // at 14-15 min rather than padding the news.
-  let evergreen: { topic: string; angle: string } | null = null;
-  if (newsCount <= 2) {
-    const picked = pickEvergreenTopic(cfg);
-    if (picked) {
+  if (!outcome) {
+    console.log('Step 1: Recalling candidate stories...');
+    const candidates = await recallCandidates(cfg);
+    if (!candidates.trim()) throw new Error('News recall returned empty');
+
+    console.log('Step 2: Ranking stories (up to 8 candidates, hard-deduped)...');
+    const ranked = await rankStories(cfg, candidates, 8);
+    if (ranked.length === 0) throw new Error('Ranking returned no stories');
+    const fresh = dedupeStories(ranked, getRecentCorpus(cfg.rssDir));
+    // Facts-first revamp (Nov 27, 2026): NO repeat refill anymore. The old
+    // code topped a thin slate back up to 3 with stories from the last 7
+    // days; Shankar's direction is the opposite — fewer stories covered
+    // deeper, a shorter episode, and an evergreen practical segment on
+    // truly thin days. Zero fresh stories still fails the day into the
+    // digest/encore chain.
+    stories = fresh.slice(0, 5);
+    if (stories.length === 0) throw new Error('Ranking returned no fresh stories after dedup');
+    if (stories.length < fresh.length || stories.length < ranked.length) {
+      console.log(`Slate: ${stories.length} fresh stor${stories.length === 1 ? 'y' : 'ies'} (ranked ${ranked.length}, fresh after dedup ${fresh.length}).`);
+    }
+
+    // Friday connectivity segment (Group Insurance only, cadence set
+    // 2026-12-17): deterministic, mirroring the evergreen mechanism below —
+    // a search-grounded brief pushed as a segment story. Decided against
+    // the ranked news slate BEFORE any evergreen segment is added, so an
+    // evergreen topic can never suppress it, and skipped only when the
+    // slate already carries a connectivity story. A failed/empty brief
+    // never kills the day, but it is logged as an ERROR naming the missed
+    // cadence — the segment must never vanish silently (that is exactly
+    // what happened on Dec 18, 2026, when it existed only as prompt text).
+    const newsCount = stories.length;
+    const connectivityDecision = shouldAddConnectivitySegment(cfg, stories);
+    let connectivity: { framing: ConnectivityFraming } | null = null;
+    if (connectivityDecision.add) {
       try {
-        const brief = await evergreenBrief(cfg, picked);
+        const brief = await connectivityBrief(cfg, connectivityDecision.framing);
         if (brief.facts) {
-          evergreen = picked;
+          connectivity = { framing: connectivityDecision.framing };
           stories.push({
             rank: stories.length + 1,
-            headline: picked.topic,
+            headline: connectivityHeadline(connectivityDecision.framing),
             facts: brief.facts,
             context: brief.context,
-            lens: 'Evergreen briefing',
+            lens: CONNECTIVITY_LENS,
           });
-          console.log(`Thin day: evergreen segment added — "${picked.topic}".`);
+          console.log(`Friday connectivity segment added (${connectivityDecision.framing} framing).`);
         } else {
-          console.log('Thin day: evergreen brief came back empty; continuing without it.');
+          console.error(
+            'ERROR: Friday connectivity brief came back empty — publishing WITHOUT the weekly connectivity update; the Friday cadence is missed this week.'
+          );
         }
       } catch (err: any) {
-        console.log(`Thin day: evergreen brief failed (${err?.message || err}); continuing without it.`);
+        console.error(
+          `ERROR: Friday connectivity brief failed (${err?.message || err}) — publishing WITHOUT the weekly connectivity update; the Friday cadence is missed this week.`
+        );
+      }
+    } else if (connectivityDecision.due) {
+      console.log(`Friday connectivity cadence covered by the slate: ${connectivityDecision.reason}.`);
+    }
+
+    // Thin day (1-2 fresh stories): close with an evergreen practical
+    // segment built from a search-grounded brief — substantive and
+    // fact-anchored, not padding. A failed brief never kills the day.
+    // Keyed on the news count, not stories.length, so a Friday connectivity
+    // segment does not mask a thin slate. Both segments may air together
+    // (thin Friday): connectivity after the news, evergreen closing; the
+    // target math below adds ~3 min for each, so a 1-2 story Friday lands
+    // at 14-15 min rather than padding the news.
+    let evergreen: { topic: string; angle: string } | null = null;
+    if (newsCount <= 2) {
+      const picked = pickEvergreenTopic(cfg);
+      if (picked) {
+        try {
+          const brief = await evergreenBrief(cfg, picked);
+          if (brief.facts) {
+            evergreen = picked;
+            stories.push({
+              rank: stories.length + 1,
+              headline: picked.topic,
+              facts: brief.facts,
+              context: brief.context,
+              lens: 'Evergreen briefing',
+            });
+            console.log(`Thin day: evergreen segment added — "${picked.topic}".`);
+          } else {
+            console.log('Thin day: evergreen brief came back empty; continuing without it.');
+          }
+        } catch (err: any) {
+          console.log(`Thin day: evergreen brief failed (${err?.message || err}); continuing without it.`);
+        }
       }
     }
+
+    // Episode length scales with the material: a full 5-story slate gets
+    // the show's full target; each missing story trims ~2 minutes; an
+    // evergreen segment adds ~3 back, and so does the Friday connectivity
+    // segment (a full-slate Friday therefore targets ~18 min — the weekly
+    // segment is an addition, not a substitution). Shorter on thin days by
+    // design — the audit band follows this target, so nobody pads to a quota.
+    const TARGET_BY_COUNT: Record<number, number> = { 5: cfg.targetMinutes, 4: 13, 3: 11, 2: 9, 1: 8 };
+    const targetMinutes =
+      (TARGET_BY_COUNT[newsCount] ?? cfg.targetMinutes) + (evergreen ? 3 : 0) + (connectivity ? 3 : 0);
+    console.log('Ranked:', stories.map((s) => `${s.rank}. ${s.headline} [${s.lens}]`).join('\n'));
+    console.log(
+      `Episode target: ~${targetMinutes} min (${newsCount} news stor${newsCount === 1 ? 'y' : 'ies'}${connectivity ? ' + connectivity' : ''}${evergreen ? ' + evergreen' : ''}).`
+    );
+
+    console.log('Step 3: Generating script (audit is a hard gate)...');
+    outcome = await tryFreshScript(cfg, stories, recentScripts, continuity, targetMinutes, evergreen, connectivity);
   }
-
-  // Episode length scales with the material: a full 5-story slate gets
-  // the show's full target; each missing story trims ~2 minutes; an
-  // evergreen segment adds ~3 back, and so does the Friday connectivity
-  // segment (a full-slate Friday therefore targets ~18 min — the weekly
-  // segment is an addition, not a substitution). Shorter on thin days by
-  // design — the audit band follows this target, so nobody pads to a quota.
-  const TARGET_BY_COUNT: Record<number, number> = { 5: cfg.targetMinutes, 4: 13, 3: 11, 2: 9, 1: 8 };
-  const targetMinutes =
-    (TARGET_BY_COUNT[newsCount] ?? cfg.targetMinutes) + (evergreen ? 3 : 0) + (connectivity ? 3 : 0);
-  console.log('Ranked:', stories.map((s) => `${s.rank}. ${s.headline} [${s.lens}]`).join('\n'));
-  console.log(
-    `Episode target: ~${targetMinutes} min (${newsCount} news stor${newsCount === 1 ? 'y' : 'ies'}${connectivity ? ' + connectivity' : ''}${evergreen ? ' + evergreen' : ''}).`
-  );
-
-  console.log('Step 3: Generating script (audit is a hard gate)...');
-  const outcome = await tryFreshScript(cfg, stories, recentScripts, continuity, targetMinutes, evergreen, connectivity);
 
   if (DRY_RUN) {
     if (outcome) {
@@ -450,13 +487,17 @@ async function run() {
   // stories: keep them out of the episode's story list (and therefore out
   // of the 7-day dedup corpus, where their generic wording — or a
   // catch-up landmark — could block real news).
-  const topStories = stories
-    .filter((s) => s.lens !== 'Evergreen briefing' && s.lens !== CONNECTIVITY_LENS)
-    .map((s) => s.headline);
+  const topStories = finalOutcome.excludeFromCorpus
+    ? []
+    : stories
+        .filter((s) => s.lens !== 'Evergreen briefing' && s.lens !== CONNECTIVITY_LENS)
+        .map((s) => s.headline);
   episodes.unshift({
     id,
     date: new Date().toISOString(),
-    title: finalOutcome.digest ? `${cfg.title} Digest — Week in Review` : topStories[0] || `${cfg.title} Briefing`,
+    title: finalOutcome.digest
+      ? `${cfg.title} Digest — Week in Review`
+      : finalOutcome.titleOverride || topStories[0] || `${cfg.title} Briefing`,
     script,
     audioUrl: filename, // feed base already includes the rss dir
     topics: finalOutcome.digest ? [] : topStories,
